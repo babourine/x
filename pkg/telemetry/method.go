@@ -49,5 +49,5 @@ func (m *method) Success() {
 }
 
 func (m *method) Error(err string) {
-	m.success(1, m.pkg.name, m.name, err)
+	m.errors(1, m.pkg.name, m.name, err)
 }
