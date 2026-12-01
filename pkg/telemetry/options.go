@@ -7,6 +7,7 @@ import (
 type options struct {
 	errorLogger *log.Logger
 	buckets     []float64
+	labels      []string
 }
 
 type Option func(o *options)
@@ -26,6 +27,12 @@ func WithErrorLogger(l *log.Logger) Option {
 func WithBuckets(buckets []float64) Option {
 	return func(o *options) {
 		o.buckets = buckets
+	}
+}
+
+func WithLabels(labels []string) Option {
+	return func(o *options) {
+		o.labels = labels
 	}
 }
 

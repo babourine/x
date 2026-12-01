@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"slices"
 	"time"
 )
 
@@ -11,33 +12,35 @@ type pkg struct {
 type method struct {
 	pkg     *pkg
 	name    string
-	latency func(float64)
-	success func(float64)
+	latency func(float64, ...string)
+	success func(float64, ...string)
 }
 
 func Package(name string) *pkg {
+
 	return &pkg{
 		name: name,
 	}
-}
 
-func (p *pkg) Name() string {
-	return p.name
 }
 
 func (p *pkg) Method(name string, opts ...Option) *method {
+
+	combinedOpts := slices.Concat(methodOpts, opts)
+
 	return &method{
 		pkg:     p,
 		name:    name,
-		latency: lazyObserver(p.name, name, opts...),
-		success: lazyCounter(p.name, name, `success`, `Method execution successful calls count.`),
+		latency: lazyObserver(`method_duration_milliseconds`, `Method execution duration in milliseconds`, combinedOpts...),
+		success: lazyCounter(`method_counter_success_total`, `Method execution successful calls count`, combinedOpts...),
 	}
+
 }
 
 func (m *method) Latency(start time.Time) {
-	m.latency(float64(time.Since(start).Milliseconds()))
+	m.latency(float64(time.Since(start).Milliseconds()), m.pkg.name, m.name)
 }
 
 func (m *method) Success() {
-	m.success(1)
+	m.success(1, m.pkg.name, m.name)
 }

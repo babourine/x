@@ -14,21 +14,16 @@ import (
 )
 
 const (
-	defaultPrefix            = `go_app`
 	defaultReadTimeout       = 15        // seconds
 	defaultWriteTimeout      = 15        // seconds
 	defaultIdleTimeout       = 30        // seconds
 	defaultReadHeaderTimeout = 2         // seconds
 	defaultMaxHeaderBytes    = 64 * 1024 // 64kb
-	separator                = `_`
 )
 
 var (
 	prometheusHTTPServer *http.Server
-	metricsPrefix        = defaultPrefix
 	defaultBuckets       = []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2000, 3000, 4000, 5000}
-	lazyObserver         = getPrometheusObserver
-	lazyCounter          = getPrometheusCounter
 )
 
 func Prometheus(address string, opts ...Option) {
@@ -75,65 +70,101 @@ func Close() error {
 	return nil
 }
 
-func getPrometheusObserver(packageName, methodName string, opts ...Option) func(float64) {
+func registerPrometheusCollector[T prometheus.Collector](c T) T {
 
-	initObserve := sync.OnceValue(func() func(float64) {
+	if err := prometheus.Register(c); err != nil {
+		if are, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
+			return are.ExistingCollector.(T)
+		}
+		panic(err)
+	}
 
-		buckets := defaultBuckets
+	return c
+
+}
+
+func getPrometheusObserver(name, help string, opts ...Option) func(float64, ...string) {
+
+	initVec := sync.OnceValue(func() *prometheus.HistogramVec {
+
 		o := combineOptions(opts...)
 
+		buckets := defaultBuckets
 		if len(o.buckets) > 0 {
 			buckets = o.buckets
 		}
 
-		h := prometheus.NewHistogram(prometheus.HistogramOpts{
-			Name: strings.Join([]string{metricsPrefix, `method_duration_milliseconds`}, separator),
-			Help: "Method execution latency and call count.",
-			ConstLabels: prometheus.Labels{
-				`package`: packageName,
-				`method`:  methodName,
-			},
-			Buckets: slices.Clone(buckets),
-		})
-
-		if err := prometheus.Register(h); err != nil {
-			if are, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
-				return are.ExistingCollector.(prometheus.Observer).Observe
-			}
-			panic(err)
+		var labels []string
+		if len(o.labels) > 0 {
+			labels = slices.Clone(o.labels)
 		}
-		return h.Observe
+
+		return registerPrometheusCollector(prometheus.NewHistogramVec(
+			prometheus.HistogramOpts{
+				Name:    strings.Join([]string{metricsPrefix, name}, separator),
+				Help:    help,
+				Buckets: slices.Clone(buckets),
+			},
+			labels,
+		))
+
 	})
 
-	return func(v float64) {
-		initObserve()(v)
+	return func(v float64, vals ...string) {
+		initVec().WithLabelValues(vals...).Observe(v)
 	}
 
 }
 
-func getPrometheusCounter(packageName, methodName, counterName, help string, opts ...Option) func(float64) {
+func getPrometheusCounter(name, help string, opts ...Option) func(float64, ...string) {
 
-	initAdd := sync.OnceValue(func() func(float64) {
-		c := prometheus.NewCounter(prometheus.CounterOpts{
-			Name: strings.Join([]string{metricsPrefix, `method_counter`, counterName}, separator),
-			Help: help,
-			ConstLabels: prometheus.Labels{
-				"package": packageName,
-				"method":  methodName,
-			},
-		})
+	initVec := sync.OnceValue(func() *prometheus.CounterVec {
 
-		if err := prometheus.Register(c); err != nil {
-			if are, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
-				return are.ExistingCollector.(prometheus.Counter).Add
-			}
-			panic(err)
+		var labels []string
+		if o := combineOptions(opts...); len(o.labels) > 0 {
+			labels = slices.Clone(o.labels)
 		}
-		return c.Add
+
+		return registerPrometheusCollector(prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: strings.Join([]string{metricsPrefix, name}, separator),
+				Help: help,
+			},
+			labels,
+		))
+
 	})
 
-	return func(v float64) {
-		initAdd()(v)
+	return func(v float64, vals ...string) {
+		initVec().WithLabelValues(vals...).Add(v)
+	}
+
+}
+
+func getPrometheusGauge(name, help string, opts ...Option) *gaugeOps {
+
+	initVec := sync.OnceValue(func() *prometheus.GaugeVec {
+
+		var labels []string
+		if o := combineOptions(opts...); len(o.labels) > 0 {
+			labels = slices.Clone(o.labels)
+		}
+
+		return registerPrometheusCollector(prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: strings.Join([]string{metricsPrefix, name}, separator),
+				Help: help,
+			},
+			labels,
+		))
+
+	})
+
+	return &gaugeOps{
+		Inc: func(vals ...string) { initVec().WithLabelValues(vals...).Inc() },
+		Dec: func(vals ...string) { initVec().WithLabelValues(vals...).Dec() },
+		Add: func(v float64, vals ...string) { initVec().WithLabelValues(vals...).Add(v) },
+		Set: func(v float64, vals ...string) { initVec().WithLabelValues(vals...).Set(v) },
 	}
 
 }
