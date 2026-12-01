@@ -8,7 +8,8 @@ const (
 
 var (
 	metricsPrefix = defaultPrefix
-	methodOpts    = []Option{WithLabels([]string{`package`, `method`})}
+	methodOpts    = getMethodOpts([]string{`package`, `method`})
+	methodErrOpts = getMethodOpts([]string{`package`, `method`, `error`})
 )
 
 // we default to prometheus
@@ -27,4 +28,8 @@ type gaugeOps struct {
 
 func Gauge(name, help string, opts ...Option) *gaugeOps {
 	return lazyGauge(name, help, opts...)
+}
+
+func getMethodOpts(labels []string) []Option {
+	return []Option{WithLabels(labels)}
 }
