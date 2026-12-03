@@ -5,7 +5,7 @@ import (
 )
 
 type Provider interface {
-	Init(*options) error
+	Init(*Options) error
 	Shutdown(context.Context) error
 	Close() error
 	GetObserver(name, help string, opts ...Option) func(float64, ...string)

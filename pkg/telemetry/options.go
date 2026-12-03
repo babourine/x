@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	defaultAddress = `:9097`
+	defaultAddress = `127.0.0.1:9097`
 	defaultBuckets = []float64{
 		// 25µs – 100µs (step: 25µs)
 		25, 50, 75, 100,
@@ -28,50 +28,50 @@ var (
 	}
 )
 
-type options struct {
+type Options struct {
 	address     string
 	errorLogger *log.Logger
 	buckets     []float64
 	labels      []string
 }
 
-type Option func(o *options)
+type Option func(o *Options)
 
 func WithPrefix(prefix string) Option {
-	return func(_ *options) {
+	return func(_ *Options) {
 		metricsPrefix = prefix
 	}
 }
 
 func WithAddress(address string) Option {
-	return func(o *options) {
+	return func(o *Options) {
 		o.address = address
 	}
 }
 
 func WithErrorLogger(l *log.Logger) Option {
-	return func(o *options) {
+	return func(o *Options) {
 		o.errorLogger = l
 	}
 }
 
 func WithBuckets(buckets []float64) Option {
-	return func(o *options) {
+	return func(o *Options) {
 		o.buckets = slices.Clone(buckets)
 	}
 }
 
 func WithLabels(labels []string) Option {
-	return func(o *options) {
+	return func(o *Options) {
 		o.labels = slices.Clone(labels)
 	}
 }
 
-func combineOptions(opts ...Option) *options {
+func combineOptions(opts ...Option) *Options {
 
-	o := &options{
+	o := &Options{
 		address: defaultAddress,
-		buckets: defaultBuckets,
+		buckets: slices.Clone(defaultBuckets),
 	}
 
 	for _, fn := range opts {

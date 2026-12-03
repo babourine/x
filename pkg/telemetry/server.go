@@ -13,7 +13,7 @@ const (
 	defaultMaxHeaderBytes    = 64 * 1024 // 64kb
 )
 
-func newServer(o *options, mux *http.ServeMux) *http.Server {
+func newServer(o *Options, mux *http.ServeMux) *http.Server {
 	return &http.Server{
 		Addr:              o.address,
 		Handler:           mux,
